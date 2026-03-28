@@ -1,8 +1,7 @@
 const {
   Client, GatewayIntentBits, Partials, EmbedBuilder,
   PermissionsBitField, ActionRowBuilder, ButtonBuilder,
-  ButtonStyle, ChannelType, SlashCommandBuilder, REST,
-  Routes, Collection
+  ButtonStyle, ChannelType, Collection
 } = require('discord.js');
 require('dotenv').config();
 
@@ -25,18 +24,18 @@ const CONFIG = {
   VERIFIED_ROLE_ID:   process.env.VERIFIED_ROLE_ID,
   UNVERIFIED_ROLE_ID: process.env.UNVERIFIED_ROLE_ID,
   VERIFY_CHANNEL_ID:  process.env.VERIFY_CHANNEL_ID,
-  OWNER_ID:           process.env.OWNER_ID,           // Ton ID Discord (pour !createserver)
+  OWNER_ID:           process.env.OWNER_ID,
   RAID_THRESHOLD:     parseInt(process.env.RAID_THRESHOLD) || 10,
   RAID_WINDOW:        parseInt(process.env.RAID_WINDOW)    || 10000,
   NEW_ACCOUNT_DAYS:   parseInt(process.env.NEW_ACCOUNT_DAYS) || 7,
 };
 
 // ─── STATE ─────────────────────────────────────────────────────────────────
-const recentJoins   = [];
-const pendingVerif  = new Set();
-const cooldowns     = new Collection();
-let raidLockdown    = false;
-let raidTimer       = null;
+const recentJoins  = [];
+const pendingVerif = new Set();
+const cooldowns    = new Collection();
+let raidLockdown   = false;
+let raidTimer      = null;
 
 // ─── UTILS ─────────────────────────────────────────────────────────────────
 async function sendLog(guild, embed) {
@@ -71,37 +70,27 @@ const hasCooldown = (userId, cmd, ms = 5000) => {
 
 // ─── READY ─────────────────────────────────────────────────────────────────
 client.once('ready', () => {
-  console.log(`✅  ${client.user.tag} en ligne`);
-  console.log(`📡  ${client.guilds.cache.size} serveur(s)`);
+  console.log(`✅ ${client.user.tag} en ligne`);
+  console.log(`📡 ${client.guilds.cache.size} serveur(s)`);
   updatePresence();
 });
 
 function updatePresence() {
   client.user.setPresence({
     status: 'online',
-    activities: [{
-      name: `🔒 ${client.guilds.cache.size} serveur(s) protégé(s)`,
-      type: 3,
-    }],
+    activities: [{ name: `🔒 ${client.guilds.cache.size} serveur(s) protégé(s)`, type: 3 }],
   });
 }
 
-// ─── GUILD JOIN/LEAVE ──────────────────────────────────────────────────────
-client.on('guildCreate', (guild) => {
-  console.log(`➕ Rejoint : ${guild.name}`);
-  updatePresence();
-});
-
-client.on('guildDelete', (guild) => {
-  console.log(`➖ Quitté : ${guild.name}`);
-  updatePresence();
-});
+// ─── GUILD JOIN / LEAVE ────────────────────────────────────────────────────
+client.on('guildCreate', (guild) => { console.log(`➕ ${guild.name}`); updatePresence(); });
+client.on('guildDelete', (guild) => { console.log(`➖ ${guild.name}`); updatePresence(); });
 
 // ─── MEMBER JOIN ───────────────────────────────────────────────────────────
 client.on('guildMemberAdd', async (member) => {
   const now = Date.now();
 
-  // 1. AUTO-BAN BOTS SUSPECTS
+  // 1. Auto-ban bots suspects
   if (isSuspiciousBot(member)) {
     await member.ban({ reason: '🤖 Bot suspect (pas d\'avatar / compte < 24h)' }).catch(() => {});
     sendLog(member.guild, new EmbedBuilder()
@@ -109,16 +98,16 @@ client.on('guildMemberAdd', async (member) => {
       .setTitle('🚫 Bot suspect banni')
       .setThumbnail(member.user.displayAvatarURL())
       .addFields(
-        { name: 'Tag',    value: member.user.tag, inline: true },
-        { name: 'ID',     value: member.id,       inline: true },
-        { name: 'Créé',   value: fmt(member.user.createdTimestamp) },
+        { name: 'Tag',  value: member.user.tag, inline: true },
+        { name: 'ID',   value: member.id,       inline: true },
+        { name: 'Créé', value: fmt(member.user.createdTimestamp) },
       )
       .setTimestamp()
     );
     return;
   }
 
-  // 2. ANTI-RAID
+  // 2. Anti-raid
   recentJoins.push(now);
   while (recentJoins.length && now - recentJoins[0] > CONFIG.RAID_WINDOW) recentJoins.shift();
 
@@ -149,14 +138,14 @@ client.on('guildMemberAdd', async (member) => {
     return;
   }
 
-  // 3. VÉRIFICATION
+  // 3. Vérification
   try {
     if (CONFIG.UNVERIFIED_ROLE_ID) await member.roles.add(CONFIG.UNVERIFIED_ROLE_ID).catch(() => {});
 
     const verifChannel = member.guild.channels.cache.get(CONFIG.VERIFY_CHANNEL_ID);
     if (verifChannel) {
       const warn = isNewAccount(member) ? '\n⚠️ **Compte récent** (moins de 7 jours)' : '';
-      const row  = new ActionRowBuilder().addComponents(
+      const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId(`verify_${member.id}`)
           .setLabel('✅ Je ne suis pas un robot')
@@ -169,7 +158,7 @@ client.on('guildMemberAdd', async (member) => {
       pendingVerif.add(member.id);
     }
 
-    // 4. LOG JOIN
+    // 4. Log join
     sendLog(member.guild, new EmbedBuilder()
       .setColor(isNewAccount(member) ? 0xFFAA00 : 0x00AAFF)
       .setTitle('📥 Nouveau membre')
@@ -197,9 +186,9 @@ client.on('guildMemberRemove', (member) => {
     .setTitle('📤 Membre parti')
     .setThumbnail(member.user.displayAvatarURL({ dynamic: true }))
     .addFields(
-      { name: 'Tag',    value: member.user.tag, inline: true },
-      { name: 'ID',     value: member.id,       inline: true },
-      { name: 'Rôles',  value: member.roles.cache.filter(r => r.id !== member.guild.id).map(r => r.name).join(', ') || 'Aucun' },
+      { name: 'Tag',   value: member.user.tag, inline: true },
+      { name: 'ID',    value: member.id,       inline: true },
+      { name: 'Rôles', value: member.roles.cache.filter(r => r.id !== member.guild.id).map(r => r.name).join(', ') || 'Aucun' },
       { name: 'Membres restants', value: `${member.guild.memberCount}`, inline: true },
     )
     .setTimestamp()
@@ -208,16 +197,16 @@ client.on('guildMemberRemove', (member) => {
 
 // ─── BAN / UNBAN ───────────────────────────────────────────────────────────
 client.on('guildBanAdd', async (ban) => {
-  const audit  = await ban.guild.fetchAuditLogs({ type: 22, limit: 1 }).catch(() => null);
-  const entry  = audit?.entries.first();
+  const audit = await ban.guild.fetchAuditLogs({ type: 22, limit: 1 }).catch(() => null);
+  const entry = audit?.entries.first();
   sendLog(ban.guild, new EmbedBuilder()
     .setColor(0xCC0000)
     .setTitle('🔨 Membre banni')
     .addFields(
-      { name: 'Tag',      value: ban.user.tag, inline: true },
-      { name: 'ID',       value: ban.user.id,  inline: true },
-      { name: 'Raison',   value: ban.reason || entry?.reason || 'Aucune' },
-      { name: 'Banni par',value: entry?.executor?.tag || 'Inconnu', inline: true },
+      { name: 'Tag',       value: ban.user.tag,                        inline: true },
+      { name: 'ID',        value: ban.user.id,                         inline: true },
+      { name: 'Raison',    value: ban.reason || entry?.reason || 'Aucune' },
+      { name: 'Banni par', value: entry?.executor?.tag || 'Inconnu',   inline: true },
     )
     .setTimestamp()
   );
@@ -235,7 +224,7 @@ client.on('guildBanRemove', (ban) => {
   );
 });
 
-// ─── BUTTON : VÉRIFICATION ─────────────────────────────────────────────────
+// ─── BOUTON VÉRIFICATION ───────────────────────────────────────────────────
 client.on('interactionCreate', async (interaction) => {
   if (!interaction.isButton()) return;
   const [action, userId] = interaction.customId.split('_');
@@ -268,200 +257,158 @@ client.on('interactionCreate', async (interaction) => {
   }
 });
 
-// ─── COMMANDES TEXTE ───────────────────────────────────────────────────────
+// ─── COMMANDES ─────────────────────────────────────────────────────────────
 client.on('messageCreate', async (message) => {
   if (!message.content.startsWith('!') || message.author.bot) return;
 
   const args = message.content.slice(1).trim().split(/ +/);
   const cmd  = args.shift().toLowerCase();
 
-  // Commandes admin
   const adminCmds = ['lockdown', 'status', 'kick', 'ban', 'clear'];
+  const ownerCmds = ['createserver', 'listservers', 'leaveserver'];
+
   if (adminCmds.includes(cmd) && !isAdmin(message.member))
     return message.reply('❌ Tu n\'as pas la permission.');
 
-  // Commandes owner uniquement
-  const ownerCmds = ['createserver', 'listservers', 'leaveserver'];
   if (ownerCmds.includes(cmd) && !isOwner(message.author.id))
     return message.reply('❌ Commande réservée au propriétaire du bot.');
 
-  // ── !lockdown on/off
+  // !lockdown
   if (cmd === 'lockdown') {
-    if (args[0] === 'on') {
-      raidLockdown = true;
-      message.reply('🔒 Lockdown activé manuellement.');
-    } else if (args[0] === 'off') {
-      raidLockdown = false;
-      message.reply('🔓 Lockdown désactivé.');
-    } else {
-      message.reply('Usage : `!lockdown on` ou `!lockdown off`');
-    }
+    if (args[0] === 'on')  { raidLockdown = true;  message.reply('🔒 Lockdown activé.'); }
+    else if (args[0] === 'off') { raidLockdown = false; message.reply('🔓 Lockdown désactivé.'); }
+    else message.reply('Usage : `!lockdown on` ou `!lockdown off`');
     return;
   }
 
-  // ── !status
+  // !status
   if (cmd === 'status') {
-    const embed = new EmbedBuilder()
+    message.reply({ embeds: [new EmbedBuilder()
       .setColor(0x5865F2)
-      .setTitle('🔒 Status du Bot de Sécurité')
+      .setTitle('🔒 Status du Bot')
       .addFields(
-        { name: '🛡️ Lockdown',        value: raidLockdown ? '🔴 ACTIF' : '🟢 Inactif', inline: true },
-        { name: '⏳ En vérification',  value: `${pendingVerif.size} membre(s)`,          inline: true },
-        { name: '📊 Joins récents',    value: `${recentJoins.length}`,                   inline: true },
-        { name: '⚙️ Seuil raid',       value: `${CONFIG.RAID_THRESHOLD} / ${CONFIG.RAID_WINDOW / 1000}s`, inline: true },
-        { name: '🌐 Serveurs',         value: `${client.guilds.cache.size}`,              inline: true },
+        { name: '🛡️ Lockdown',       value: raidLockdown ? '🔴 ACTIF' : '🟢 Inactif', inline: true },
+        { name: '⏳ En vérification', value: `${pendingVerif.size} membre(s)`,          inline: true },
+        { name: '📊 Joins récents',   value: `${recentJoins.length}`,                   inline: true },
+        { name: '⚙️ Seuil raid',      value: `${CONFIG.RAID_THRESHOLD} / ${CONFIG.RAID_WINDOW / 1000}s`, inline: true },
+        { name: '🌐 Serveurs',        value: `${client.guilds.cache.size}`,              inline: true },
       )
-      .setTimestamp();
-    message.reply({ embeds: [embed] });
+      .setTimestamp()
+    ]});
     return;
   }
 
-  // ── !kick @user [raison]
+  // !kick
   if (cmd === 'kick') {
     const target = message.mentions.members.first();
     if (!target) return message.reply('Usage : `!kick @user [raison]`');
     const reason = args.slice(1).join(' ') || 'Aucune raison';
     await target.kick(reason).catch(() => {});
-    message.reply(`✅ **${target.user.tag}** a été kické. Raison : ${reason}`);
+    message.reply(`✅ **${target.user.tag}** kické. Raison : ${reason}`);
     return;
   }
 
-  // ── !ban @user [raison]
+  // !ban
   if (cmd === 'ban') {
     const target = message.mentions.members.first();
     if (!target) return message.reply('Usage : `!ban @user [raison]`');
     const reason = args.slice(1).join(' ') || 'Aucune raison';
     await target.ban({ reason }).catch(() => {});
-    message.reply(`✅ **${target.user.tag}** a été banni. Raison : ${reason}`);
+    message.reply(`✅ **${target.user.tag}** banni. Raison : ${reason}`);
     return;
   }
 
-  // ── !clear [nombre]
+  // !clear
   if (cmd === 'clear') {
     const amount = parseInt(args[0]) || 10;
     if (amount < 1 || amount > 100) return message.reply('Entre 1 et 100 messages.');
     const deleted = await message.channel.bulkDelete(amount + 1, true).catch(() => null);
-    const reply   = await message.channel.send(`🗑️ **${deleted ? deleted.size - 1 : '?'} messages** supprimés.`);
-    setTimeout(() => reply.delete().catch(() => {}), 3000);
+    const rep = await message.channel.send(`🗑️ **${deleted ? deleted.size - 1 : '?'} messages** supprimés.`);
+    setTimeout(() => rep.delete().catch(() => {}), 3000);
     return;
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // 🌐 CRÉATION DE SERVEURS (owner uniquement)
-  // ─────────────────────────────────────────────────────────────────────────
-
-  // ── !createserver [nom]
+  // !createserver
   if (cmd === 'createserver') {
     if (hasCooldown(message.author.id, 'createserver', 30000))
-      return message.reply('⏳ Attends 30 secondes avant de créer un autre serveur.');
+      return message.reply('⏳ Attends 30 secondes.');
 
     const serverName = args.join(' ') || `Serveur de ${message.author.username}`;
 
     try {
       const guild = await client.guilds.create({
         name: serverName,
-        icon: null,
         defaultMessageNotifications: 1,
         explicitContentFilter: 2,
         channels: [
-          { name: 'général',       type: ChannelType.GuildText,  position: 0 },
-          { name: 'règles',        type: ChannelType.GuildText,  position: 1 },
-          { name: 'annonces',      type: ChannelType.GuildText,  position: 2 },
-          { name: 'logs-securite', type: ChannelType.GuildText,  position: 3 },
-          { name: 'vocal',         type: ChannelType.GuildVoice, position: 4 },
-        ],
-        roles: [
-          { name: '@everyone', permissions: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'Connect', 'Speak'] },
-          { name: 'Membre',    color: 0x00AAFF, permissions: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'Connect', 'Speak'] },
-          { name: 'Modérateur',color: 0xFFAA00, permissions: ['ViewChannel', 'SendMessages', 'KickMembers', 'BanMembers', 'ManageMessages'] },
+          { name: 'général',        type: ChannelType.GuildText,  position: 0 },
+          { name: 'règles',         type: ChannelType.GuildText,  position: 1 },
+          { name: 'annonces',       type: ChannelType.GuildText,  position: 2 },
+          { name: 'logs-securite',  type: ChannelType.GuildText,  position: 3 },
+          { name: 'vocal',          type: ChannelType.GuildVoice, position: 4 },
         ],
         verificationLevel: 2,
-        systemChannelFlags: 0,
       });
 
-      // Générer une invitation
       const firstChannel = guild.channels.cache.find(c => c.type === ChannelType.GuildText);
-      const invite = firstChannel
-        ? await firstChannel.createInvite({ maxAge: 0, maxUses: 0 })
-        : null;
+      const invite = firstChannel ? await firstChannel.createInvite({ maxAge: 0, maxUses: 0 }) : null;
 
-      const embed = new EmbedBuilder()
+      message.reply({ embeds: [new EmbedBuilder()
         .setColor(0x00FF88)
         .setTitle('🎉 Serveur créé !')
         .addFields(
-          { name: '📛 Nom',       value: guild.name,    inline: true },
-          { name: '🆔 ID',        value: guild.id,      inline: true },
-          { name: '🔗 Invitation',value: invite ? invite.url : 'Non générée' },
+          { name: '📛 Nom',        value: guild.name, inline: true },
+          { name: '🆔 ID',         value: guild.id,   inline: true },
+          { name: '🔗 Invitation', value: invite ? invite.url : 'Non générée' },
         )
-        .setFooter({ text: 'Le bot est propriétaire du serveur.' })
-        .setTimestamp();
-
-      message.reply({ embeds: [embed] });
-      console.log(`✅ Serveur créé : ${guild.name} (${guild.id})`);
+        .setFooter({ text: '⚠️ Fonctionne uniquement si le bot est dans moins de 10 serveurs.' })
+        .setTimestamp()
+      ]});
       updatePresence();
-
     } catch (err) {
-      console.error('Erreur création serveur:', err);
-      message.reply(`❌ Impossible de créer le serveur : ${err.message}\n> Note : le bot doit être dans moins de 10 serveurs.`);
+      message.reply(`❌ Erreur : ${err.message}`);
     }
     return;
   }
 
-  // ── !listservers
+  // !listservers
   if (cmd === 'listservers') {
-    const guilds = client.guilds.cache.map(g => `• **${g.name}** (${g.id}) — ${g.memberCount} membres`);
-    const embed  = new EmbedBuilder()
+    const list = client.guilds.cache.map(g => `• **${g.name}** (${g.id}) — ${g.memberCount} membres`);
+    message.reply({ embeds: [new EmbedBuilder()
       .setColor(0x5865F2)
-      .setTitle(`🌐 Serveurs du bot (${guilds.length}/10)`)
-      .setDescription(guilds.join('\n') || 'Aucun serveur.')
-      .setTimestamp();
-    message.reply({ embeds: [embed] });
+      .setTitle(`🌐 Serveurs (${list.length}/10)`)
+      .setDescription(list.join('\n') || 'Aucun.')
+      .setTimestamp()
+    ]});
     return;
   }
 
-  // ── !leaveserver [id]
+  // !leaveserver
   if (cmd === 'leaveserver') {
-    const guildId = args[0];
-    if (!guildId) return message.reply('Usage : `!leaveserver <id_du_serveur>`');
-    const target = client.guilds.cache.get(guildId);
-    if (!target) return message.reply('❌ Serveur introuvable.');
+    const target = client.guilds.cache.get(args[0]);
+    if (!target) return message.reply('❌ Serveur introuvable. Usage : `!leaveserver <id>`');
+    const name = target.name;
     await target.leave().catch(() => {});
-    message.reply(`✅ Quitté le serveur **${target.name}**.`);
+    message.reply(`✅ Quitté **${name}**.`);
     updatePresence();
     return;
   }
 
-  // ── !help
+  // !help
   if (cmd === 'help') {
-    const embed = new EmbedBuilder()
+    message.reply({ embeds: [new EmbedBuilder()
       .setColor(0x5865F2)
-      .setTitle('📋 Commandes du bot')
+      .setTitle('📋 Commandes')
       .addFields(
-        {
-          name: '🛡️ Sécurité (Admin)',
-          value: [
-            '`!lockdown on/off` — Activer/désactiver le lockdown',
-            '`!status` — État du bot',
-            '`!kick @user [raison]` — Kicker un membre',
-            '`!ban @user [raison]` — Bannir un membre',
-            '`!clear [1-100]` — Supprimer des messages',
-          ].join('\n'),
-        },
-        {
-          name: '🌐 Serveurs (Owner uniquement)',
-          value: [
-            '`!createserver [nom]` — Créer un serveur',
-            '`!listservers` — Lister les serveurs du bot',
-            '`!leaveserver <id>` — Quitter un serveur',
-          ].join('\n'),
-        },
+        { name: '🛡️ Admin', value: '`!lockdown on/off` `!status` `!kick` `!ban` `!clear`' },
+        { name: '🌐 Owner', value: '`!createserver` `!listservers` `!leaveserver`' },
       )
-      .setFooter({ text: 'Bot de sécurité Zhaelor' })
-      .setTimestamp();
-    message.reply({ embeds: [embed] });
+      .setFooter({ text: 'Bot Sécurité — Zhaelor' })
+      .setTimestamp()
+    ]});
   }
 });
 
 // ─── LOGIN ─────────────────────────────────────────────────────────────────
 client.login(process.env.DISCORD_TOKEN);
-
+      
